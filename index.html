@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freshdesk Ticket Doctor - AamirTechs</title>
+<style>
+:root{--navy:#0b1f3a;--gold:#d4a72c;--bg:#f6f8fb;--ink:#1c2733;--muted:#5b6b7c;--line:#d9e1ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:28px 20px;border-bottom:4px solid var(--gold)}
+header .wrap{max-width:880px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:#c8d4e4}
+main{max-width:880px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(11,31,58,.08)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.card>label:first-child{margin-top:0}
+textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+textarea.small{min-height:110px}
+input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.grid label{margin:0 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+button.gold{background:var(--gold);color:#0b1f3a;font-weight:600}
+pre{background:#0b1f3a;color:#eef3f9;border-radius:8px;padding:16px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;font-size:.85rem}
+footer{max-width:880px;margin:0 auto 32px;padding:0 20px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--navy)}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px;font-weight:400}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Freshdesk Ticket Doctor</h1><p>Audit a Freshdesk tickets CSV export for unassigned, unreplied, overdue, reopened, and stuck tickets.</p></div></header>
+<main><div class="card">
+<label for="file">Input CSV file</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<label for="input">Or paste the Freshdesk tickets export CSV</label>
+<textarea id="input" spellcheck="false" placeholder="Paste a Freshdesk tickets export CSV here, or load the sample."></textarea>
+<label>Options</label>
+<div class="grid">
+<div><label for="opt-first">First response hours <span class="hint">(--first-response-hours)</span></label><input type="number" id="opt-first" step="any" value="4"></div>
+<div><label for="opt-stale">Stale days <span class="hint">(--stale-days)</span></label><input type="number" id="opt-stale" step="1" value="14"></div>
+<div><label for="opt-dup">Duplicate days <span class="hint">(--dup-days)</span></label><input type="number" id="opt-dup" step="1" value="7"></div>
+<div><label for="opt-urgent">Urgent days <span class="hint">(--urgent-days)</span></label><input type="number" id="opt-urgent" step="1" value="1"></div>
+<div><label for="opt-high">High days <span class="hint">(--high-days)</span></label><input type="number" id="opt-high" step="1" value="3"></div>
+<div><label for="opt-max">Max examples <span class="hint">(--max-examples)</span></label><input type="number" id="opt-max" step="1" value="5"></div>
+<div><label for="opt-asof">As of date <span class="hint">(--as-of, blank means now)</span></label><input type="text" id="opt-asof" value="2026-12-13" placeholder="2026-12-13"></div>
+<div><label for="opt-format">Output <span class="hint">(--json)</span></label><select id="opt-format"><option value="text">Text</option><option value="json">JSON</option></select></div>
+</div>
+<div class="checks" style="display:flex;flex-wrap:wrap;gap:16px;margin-top:10px">
+<label style="margin:0;font-weight:400"><input type="checkbox" id="opt-verbose"> Verbose</label>
+</div>
+<div class="row"><button class="gold" id="run" type="button">Run check</button><button class="alt" id="sample" type="button">Load sample</button><button class="alt" id="download" type="button">Download report</button></div>
+<label for="out">Report</label>
+<pre id="out">Your report will appear here.</pre>
+</div></main>
+<footer>
+<p>Built by AamirTechs. <a href="https://aamirtechs.github.io/">All tools</a> | <a href="https://github.com/aamirtechs/freshdesk-ticket-doctor">Source</a></p>
+<p>Privacy: this tool runs 100% in your browser, nothing is uploaded.</p>
+</footer>
+<script id="core">
+// Pure logic port of freshdesk_ticket_doctor.py. No DOM access in this block.
+var PY_WS_CLASS = "\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+var PY_STRIP_RE = new RegExp("^[" + PY_WS_CLASS + "]+|[" + PY_WS_CLASS + "]+$", "g");
+function pyStrip(s) { return String(s).replace(PY_STRIP_RE, ""); }
+function cpLen(s) { return Array.from(String(s)).length; }
+function padRightCp(s, w) {
+  s = String(s);
+  var n = cpLen(s);
+  while (n < w) { s += " "; n++; }
+  return s;
+}
+function padLeftCp(s, w) {
+  s = String(s);
+  var n = cpLen(s);
+  while (n < w) { s = " " + s; n++; }
+  return s;
+}
+function truncCp(s, n) { return Array.from(String(s)).slice(0, n).join(""); }
+function cmpPyStr(a, b) {
+  var aa = Array.from(String(a)), bb = Array.from(String(b));
+  var n = Math.min(aa.length, bb.length);
+  for (var i = 0; i < n; i++) {
+    var ca = aa[i].codePointAt(0), cb = bb[i].codePointAt(0);
+    if (ca !== cb) return ca < cb ? -1 : 1;
+  }
+  if (aa.length === bb.length) return 0;
+  return aa.length < bb.length ? -1 : 1;
+}
+var NON_PRINTABLE_RE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Zs}]/u;
+function pyIsPrintable(ch, cp) {
+  if (cp === 0x20) return true;
+  return !NON_PRINTABLE_RE.test(ch);
+}
+function hexPad(cp, w) {
+  var h = cp.toString(16);
+  while (h.length < w) h = "0" + h;
+  return h;
+}
+function pyRepr(s) {
+  // Mirrors CPython repr() of a str.
+  s = String(s);
+  var quote = "'";
+  if (s.indexOf("'") >= 0 && s.indexOf('"') < 0) quote = '"';
+  var out = quote;
+  for (const ch of s) {
+    var cp = ch.codePointAt(0);
+    if (ch === quote || ch === "\\") out += "\\" + ch;
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (pyIsPrintable(ch, cp)) out += ch;
+    else if (cp < 0x100) out += "\\x" + hexPad(cp, 2);
+    else if (cp < 0x10000) out += "\\u" + hexPad(cp, 4);
+    else out += "\\U" + hexPad(cp, 8);
+  }
+  return out + quote;
+}
+// CSV parsing with CPython csv module semantics (lenient quoting, CR, LF or
+// CRLF row endings, quotes only special at the start of a field). A line
+// with no characters at all yields a zero-field row, like the csv module.
+function parseCsvRows(text) {
+  text = String(text).replace(/^\uFEFF/, "");
+  var rows = [], row = [], field = "";
+  var state = 0; // 0 = start of field, 1 = in field, 2 = in quoted field, 3 = quote seen in quoted field
+  var skipLF = false, touched = false;
+  function endField() { row.push(field); field = ""; }
+  function endRow() {
+    if (!touched && row.length === 0 && field === "") rows.push([]);
+    else { endField(); rows.push(row); }
+    row = []; touched = false;
+  }
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (skipLF) { skipLF = false; if (ch === "\n") continue; }
+    if (state === 2) {
+      if (ch === '"') state = 3;
+      else field += ch;
+      continue;
+    }
+    if (state === 3) {
+      if (ch === '"') { field += '"'; state = 2; continue; }
+      state = 1;
+    }
+    if (ch === ",") { endField(); state = 0; touched = true; continue; }
+    if (ch === "\r" || ch === "\n") {
+      endRow(); state = 0;
+      if (ch === "\r") skipLF = true;
+      continue;
+    }
+    if (state === 0 && ch === '"') { state = 2; touched = true; continue; }
+    field += ch; state = 1; touched = true;
+  }
+  if (state !== 0 || row.length > 0 || field !== "") endRow();
+  return rows;
+}
+function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+var MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+function validDate(y, mo, d) {
+  if (y < 1 || y > 9999 || mo < 1 || mo > 12 || d < 1) return false;
+  var dim = MONTH_DAYS[mo - 1] + (mo === 2 && isLeap(y) ? 1 : 0);
+  return d <= dim;
+}
+function daysFromCivil(y, m, d) {
+  var yy = m <= 2 ? y - 1 : y;
+  var era = Math.floor(yy / 400);
+  var yoe = yy - era * 400;
+  var mp = (m + 9) % 12;
+  var doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+  var doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function civilFromDays(z) {
+  z += 719468;
+  var era = Math.floor(z / 146097);
+  var doe = z - era * 146097;
+  var yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var y = yoe + era * 400;
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  var mp = Math.floor((5 * doy + 2) / 153);
+  var d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  var mo = mp < 10 ? mp + 3 : mp - 9;
+  return { y: mo <= 2 ? y + 1 : y, mo: mo, d: d };
+}
+function isoWeek1Monday(y) {
+  var jan4 = daysFromCivil(y, 1, 4);
+  var dow = (((jan4 + 3) % 7) + 7) % 7; // Monday = 0; epoch day 0 was a Thursday
+  return jan4 - dow;
+}
+function isoWeeksInYear(y) {
+  var jan1 = daysFromCivil(y, 1, 1);
+  var dow = (((jan1 + 3) % 7) + 7) % 7;
+  return (dow === 3 || (dow === 2 && isLeap(y))) ? 53 : 52;
+}
+function makeTs(y, mo, d, h, mi, s, micro, offsetSec) {
+  var epochSec = daysFromCivil(y, mo, d) * 86400 + h * 3600 + mi * 60 + s - (offsetSec || 0);
+  return { micro: BigInt(epochSec) * 1000000n + BigInt(micro), y: y, mo: mo, d: d, h: h, mi: mi, s: s };
+}
+function floorDivBig(a, b) {
+  var q = a / b;
+  if (a % b !== 0n && a < 0n) q -= 1n;
+  return q;
+}
+function daysBetween(asOf, ts) {
+  // (as_of - ts).days: timedelta days, floored.
+  return Number(floorDivBig(asOf.micro - ts.micro, 86400000000n));
+}
+function nowTs() {
+  var micro = BigInt(Date.now()) * 1000n;
+  var totalSec = floorDivBig(micro, 1000000n);
+  var days = floorDivBig(totalSec, 86400n);
+  var rem = totalSec - days * 86400n;
+  var c = civilFromDays(Number(days));
+  return { micro: micro, y: c.y, mo: c.mo, d: c.d, h: Number(rem / 3600n), mi: Number((rem % 3600n) / 60n), s: Number(rem % 60n) };
+}
+function p2(n) { return (n < 10 ? "0" : "") + n; }
+function fmtDate(ts) { return ts.y + "-" + p2(ts.mo) + "-" + p2(ts.d); }
+function fmtDateTime(ts) { return fmtDate(ts) + " " + p2(ts.h) + ":" + p2(ts.mi); }
+function parseIsoOffset(off) {
+  if (off === "") return 0;
+  var om = /^([+-])(\d{2})(?::?(\d{2}))?(?::?(\d{2}))?$/.exec(off);
+  if (!om) return null;
+  var oh = +om[2], omi = om[3] === undefined ? 0 : +om[3], osec = om[4] === undefined ? 0 : +om[4];
+  if (oh > 23 || omi > 59 || osec > 59) return null;
+  return (om[1] === "-" ? -1 : 1) * (oh * 3600 + omi * 60 + osec);
+}
+function parseIsoTime(t) {
+  var m = /^(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?(?:[.,](\d+))?(.*)$/.exec(t);
+  if (!m) return null;
+  var h = +m[1];
+  var mi = m[2] === undefined ? null : +m[2];
+  var sec = m[3] === undefined ? null : +m[3];
+  var micro = m[4] === undefined ? 0 : parseInt((m[4] + "000000").slice(0, 6), 10);
+  var rest = m[5];
+  if (mi === null && sec === null && m[4] === undefined && rest !== "" &&
+      !/^[+-]/.test(rest) && rest !== "Z" && rest !== "z") {
+    // Basic-format time: HH, HHMM or HHMMSS, then fraction or offset.
+    var bm = /^(\d{2})(\d{2})?(\d{2})?(?:[.,](\d+))?(.*)$/.exec(t);
+    if (!bm) return null;
+    h = +bm[1];
+    mi = bm[2] === undefined ? 0 : +bm[2];
+    sec = bm[3] === undefined ? 0 : +bm[3];
+    micro = bm[4] === undefined ? 0 : parseInt((bm[4] + "000000").slice(0, 6), 10);
+    rest = bm[5];
+  }
+  if (mi === null) mi = 0;
+  if (sec === null) sec = 0;
+  var offsetSec = parseIsoOffset(rest);
+  if (offsetSec === null) return null;
+  if (h > 23 || mi > 59 || sec > 59) return null;
+  return { h: h, mi: mi, s: sec, micro: micro, offsetSec: offsetSec };
+}
+function isoParse(s) {
+  // Mirrors datetime.fromisoformat on Python 3.11 and newer.
+  var m, y, mo, d, rest;
+  if ((m = /^(\d{4})-W(\d{2})-(\d)/.exec(s))) {
+    var wy = +m[1], wk = +m[2], wd = +m[3];
+    if (wk < 1 || wk > isoWeeksInYear(wy) || wd < 1 || wd > 7) return null;
+    var c = civilFromDays(isoWeek1Monday(wy) + (wk - 1) * 7 + (wd - 1));
+    y = c.y; mo = c.mo; d = c.d;
+    rest = s.slice(m[0].length);
+  } else if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s))) {
+    y = +m[1]; mo = +m[2]; d = +m[3];
+    if (!validDate(y, mo, d)) return null;
+    rest = s.slice(m[0].length);
+  } else if ((m = /^(\d{4})(\d{2})(\d{2})/.exec(s))) {
+    y = +m[1]; mo = +m[2]; d = +m[3];
+    if (!validDate(y, mo, d)) return null;
+    rest = s.slice(m[0].length);
+  } else return null;
+  if (rest === "") return makeTs(y, mo, d, 0, 0, 0, 0, 0);
+  var tm = parseIsoTime(rest.slice(1));
+  if (!tm) return null;
+  return makeTs(y, mo, d, tm.h, tm.mi, tm.s, tm.micro, tm.offsetSec);
+}
+var STRPTIME = [
+  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{1,2}):(\d{1,2})$/, kind: "ymd", time: "hms" },
+  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2}):(\d{1,2})$/, kind: "ymd", time: "hms" },
+  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})$/, kind: "ymd", time: "hm" },
+  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})$/, kind: "ymd", time: "" },
+  { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{1,2})$/, kind: "dmy", time: "hm" },
+  { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{1,2})$/, kind: "mdy", time: "hm" },
+  { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, kind: "dmy", time: "" },
+  { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, kind: "mdy", time: "" }
+];
+function tryStrptime(t, spec) {
+  var m = spec.re.exec(t);
+  if (!m) return null;
+  var y, mo, d, h = 0, mi = 0, s = 0;
+  if (spec.kind === "ymd") { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if (spec.kind === "dmy") { d = +m[1]; mo = +m[2]; y = +m[3]; }
+  else { mo = +m[1]; d = +m[2]; y = +m[3]; }
+  if (spec.time === "hms") { h = +m[4]; mi = +m[5]; s = +m[6]; }
+  else if (spec.time === "hm") { h = +m[4]; mi = +m[5]; }
+  if (!validDate(y, mo, d)) return null;
+  if (h > 23 || mi > 59 || s > 59) return null;
+  return makeTs(y, mo, d, h, mi, s, 0, 0);
+}
+function parseTimestamp(text) {
+  if (text === null || text === undefined) return null;
+  var t = pyStrip(String(text));
+  if (!t) return null;
+  var cand = t;
+  if (/[Zz]$/.test(cand)) cand = cand.slice(0, -1) + "+00:00";
+  var parsed = isoParse(cand);
+  if (parsed) return parsed;
+  for (var i = 0; i < STRPTIME.length; i++) {
+    parsed = tryStrptime(cand, STRPTIME[i]);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+function parseCount(text) {
+  // Returns {value: BigInt or null, valid: bool}, mirroring parse_count.
+  if (text === null || text === undefined) return { value: null, valid: true };
+  var t = pyStrip(String(text)).split(",").join("");
+  if (t === "") return { value: null, valid: true };
+  var m = /^([+-]?)([0-9](?:_?[0-9])*)$/.exec(t);
+  if (!m) return { value: null, valid: false };
+  var v = BigInt(m[2].replace(/_/g, ""));
+  if (m[1] === "-") v = -v;
+  if (v < 0n) return { value: null, valid: false };
+  return { value: v, valid: true };
+}
+function parseSemicolonList(text) {
+  if (text === null || text === undefined) return [];
+  return String(text).split(";").map(function (item) { return pyStrip(item); })
+    .filter(function (item) { return item !== ""; });
+}
+function roundFixedStr(x, digits) {
+  if (!isFinite(x)) return x > 0 ? "inf" : "-inf";
+  var buf = new DataView(new ArrayBuffer(8));
+  buf.setFloat64(0, x);
+  var bits = buf.getBigUint64(0);
+  var sign = (bits >> 63n) !== 0n;
+  var expBits = Number((bits >> 52n) & 0x7ffn);
+  var frac = bits & ((1n << 52n) - 1n);
+  var mant, e2;
+  if (expBits === 0) { mant = frac; e2 = -1074; }
+  else { mant = frac | (1n << 52n); e2 = expBits - 1075; }
+  var num = mant * (10n ** BigInt(digits));
+  var scaled;
+  if (e2 >= 0) scaled = num << BigInt(e2);
+  else {
+    var shift = BigInt(-e2);
+    var q = num >> shift;
+    var r = num - (q << shift);
+    var half = 1n << (shift - 1n);
+    if (r > half || (r === half && (q & 1n) === 1n)) q += 1n;
+    scaled = q;
+  }
+  var s = scaled.toString();
+  if (digits > 0) {
+    while (s.length <= digits) s = "0" + s;
+    s = s.slice(0, s.length - digits) + "." + s.slice(s.length - digits);
+  }
+  return (sign && scaled !== 0n ? "-" : (sign ? "-" : "")) + s;
+}
+// Pure logic port of freshdesk_ticket_doctor.py. No DOM access here.
+var VERSION = "1.0.0";
+var VALID_STATUSES = ["open", "pending", "resolved", "closed"];
+var UNRESOLVED_STATUSES = ["open", "pending"];
+var RESOLVED_STATUSES = ["resolved", "closed"];
+var VALID_PRIORITIES = ["low", "medium", "high", "urgent"];
+var STATUS_CODES = {"2": "open", "3": "pending", "4": "resolved", "5": "closed"};
+var PRIORITY_CODES = {"1": "low", "2": "medium", "3": "high", "4": "urgent"};
+var PLACEHOLDER_SUBJECTS = ["", "nosubject", "none", "na", "untitled", "notitle", "test", "testing"];
+var FIELD_HEADERS = [
+  ["id", ["ticket id", "id", "ticket", "ticket number", "ticket no", "#"]],
+  ["subject", ["subject", "title", "ticket subject"]],
+  ["status", ["status", "ticket status"]],
+  ["priority", ["priority", "ticket priority"]],
+  ["type", ["type", "ticket type"]],
+  ["requester_email", ["requester email", "requester", "email", "contact email", "requester mail"]],
+  ["agent", ["agent", "assigned to", "assignee", "agent name", "responder", "agent email", "assignee name"]],
+  ["group", ["group", "team", "group name"]],
+  ["created", ["created time", "created at", "created", "created date", "date created", "creation time"]],
+  ["first_response", ["first response time", "first response", "first responded at", "first reply time", "first response at"]],
+  ["resolution", ["resolution time", "resolution"]],
+  ["due_by", ["due by time", "due by", "due date", "resolution due by", "due time"]],
+  ["first_due", ["first response due by", "first response due", "first response due time", "fr due by"]],
+  ["tags", ["tags", "tag"]],
+  ["source", ["source", "channel", "ticket source"]],
+  ["resolved", ["resolved time", "resolved at", "resolved date", "resolved"]],
+  ["closed", ["closed time", "closed at", "closed date", "closed"]],
+  ["reopened", ["reopened count", "reopen count", "reopens", "times reopened", "reopened", "no of reopens"]]
+];
+var TIMESTAMP_FIELDS = [
+  ["created", "Created time"],
+  ["due_by", "Due by time"],
+  ["first_due", "First response due by"],
+  ["resolved", "Resolved time"],
+  ["closed", "Closed time"]
+];
+function Finding(ticket, code, severity, message, line) {
+  return {ticket: ticket, code: code, severity: severity, message: message, line: line};
+}
+var MONTH_NAMES = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function parseMonthNameDate(t) {
+  var m = /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:\s+(\d{1,2}):(\d{1,2}))?$/.exec(t);
+  var d, mo, y, h = 0, mi = 0;
+  if (m) { d = +m[1]; mo = MONTH_NAMES[m[2].toLowerCase()]; y = +m[3]; h = m[4] === undefined ? 0 : +m[4]; mi = m[5] === undefined ? 0 : +m[5]; }
+  else {
+    m = /^([A-Za-z]+)\s+(\d{1,2})\s+(\d{4})(?:\s+(\d{1,2}):(\d{1,2}))?$/.exec(t);
+    if (!m) return null;
+    mo = MONTH_NAMES[m[1].toLowerCase()]; d = +m[2]; y = +m[3]; h = m[4] === undefined ? 0 : +m[4]; mi = m[5] === undefined ? 0 : +m[5];
+  }
+  if (!mo || !validDate(y, mo, d) || h > 23 || mi > 59) return null;
+  return makeTs(y, mo, d, h, mi, 0, 0, 0);
+}
+function parseTimestampFull(text) {
+  var parsed = parseTimestamp(text);
+  if (parsed) return parsed;
+  if (text === null || text === undefined) return null;
+  return parseMonthNameDate(pyStrip(String(text)));
+}
+function pyFloat(text) {
+  // Mirrors float() for decimal, inf and nan spellings. Null when invalid.
+  var t = pyStrip(String(text));
+  var m = /^([+-]?)(inf(inity)?|nan)$/i.exec(t);
+  if (m) {
+    if (/nan/i.test(m[2])) return NaN;
+    return m[1] === "-" ? -Infinity : Infinity;
+  }
+  if (!/^[+-]?(\d(?:_?\d)*)?(\.(\d(?:_?\d)*)?)?([eE][+-]?\d(?:_?\d)*)?$/.test(t)) return null;
+  if (!/\d/.test(t)) return null;
+  return Number(t.replace(/_/g, ""));
+}
+function parseDurationHours(text) {
+  if (text === null || text === undefined) return null;
+  var cleaned = pyStrip(String(text)).toLowerCase();
+  if (!cleaned) return null;
+  var f = pyFloat(cleaned);
+  if (f !== null) return f;
+  var match = /^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(cleaned);
+  if (match) {
+    return (+match[1]) + (+match[2]) / 60.0 + (match[3] === undefined ? 0 : +match[3]) / 3600.0;
+  }
+  if (/^(\d+(?:\.\d+)?\s*[dhms]\s*)+$/.test(cleaned)) {
+    var total = 0.0;
+    var factors = {d: 24.0, h: 1.0, m: 1.0 / 60.0, s: 1.0 / 3600.0};
+    var re = /(\d+(?:\.\d+)?)\s*(d|h|m|s)\b/g, part;
+    while ((part = re.exec(cleaned)) !== null) total += parseFloat(part[1]) * factors[part[2]];
+    return total;
+  }
+  return null;
+}
+function parseCountFull(text) {
+  if (text === null || text === undefined) return {value: null, valid: true};
+  var cleaned = pyStrip(String(text)).toLowerCase().split(",").join("");
+  if (!cleaned) return {value: null, valid: true};
+  if (cleaned === "yes" || cleaned === "true") return {value: 1n, valid: true};
+  if (cleaned === "no" || cleaned === "false") return {value: 0n, valid: true};
+  var m = /^([+-]?)([0-9](?:_?[0-9])*)$/.exec(cleaned);
+  if (!m) return {value: null, valid: false};
+  var v = BigInt(m[2].replace(/_/g, ""));
+  if (m[1] === "-") v = -v;
+  if (v < 0n) return {value: null, valid: false};
+  return {value: v, valid: true};
+}
+function parseTags(text) {
+  if (text === null || text === undefined) return [];
+  return String(text).split(/[;,]/).map(function (x) { return pyStrip(x); })
+    .filter(function (x) { return x !== ""; });
+}
+var ALNUM_RE = /[\p{L}\p{N}]/u;
+function normalizeSubject(text) {
+  if (text === null || text === undefined) return "";
+  var out = "";
+  for (const ch of pyStrip(String(text)).toLowerCase()) if (ALNUM_RE.test(ch)) out += ch;
+  return out;
+}
+function isPlaceholderSubject(text) {
+  return PLACEHOLDER_SUBJECTS.indexOf(normalizeSubject(text)) >= 0;
+}
+function normalizeEmail(text) {
+  if (text === null || text === undefined) return "";
+  return pyStrip(String(text)).toLowerCase();
+}
+function normalizeStatus(text) {
+  if (text === null || text === undefined) return "";
+  var cleaned = pyStrip(String(text)).toLowerCase();
+  return STATUS_CODES[cleaned] !== undefined ? STATUS_CODES[cleaned] : cleaned;
+}
+function normalizePriority(text) {
+  if (text === null || text === undefined) return "";
+  var cleaned = pyStrip(String(text)).toLowerCase();
+  return PRIORITY_CODES[cleaned] !== undefined ? PRIORITY_CODES[cleaned] : cleaned;
+}
+function emailIsValid(email) {
+  if (email === null || email === undefined) return false;
+  var cleaned = pyStrip(String(email));
+  var at = cleaned.lastIndexOf("@");
+  if (at < 0) return false;
+  var local = cleaned.slice(0, at), domain = cleaned.slice(at + 1);
+  if (!local || !domain) return false;
+  return domain.indexOf(".") >= 0;
+}
+var PY_SPACE_SPLIT_RE = new RegExp("[" + PY_WS_CLASS + "]+");
+function normalizeHeader(name) {
+  var cleaned = pyStrip(String(name)).toLowerCase().replace(/^\uFEFF+/, "");
+  cleaned = cleaned.split("_").join(" ").split("-").join(" ");
+  return cleaned.split(PY_SPACE_SPLIT_RE).filter(function (x) { return x !== ""; }).join(" ");
+}
+function tsFromMicro(micro) {
+  var totalSec = floorDivBig(micro, 1000000n);
+  var days = floorDivBig(totalSec, 86400n);
+  var rem = totalSec - days * 86400n;
+  var c = civilFromDays(Number(days));
+  return {micro: micro, y: c.y, mo: c.mo, d: c.d,
+    h: Number(rem / 3600n), mi: Number((rem % 3600n) / 60n), s: Number(rem % 60n)};
+}
+function parseTickets(text, asOf) {
+  text = String(text);
+  if (text.indexOf("\0") >= 0) throw new Error("line contains NUL");
+  var rows = parseCsvRows(text);
+  for (var r = 0; r < rows.length; r++) {
+    for (var c = 0; c < rows[r].length; c++) {
+      if (rows[r][c].length > 131072) throw new Error("field larger than field limit (131072)");
+    }
+  }
+  if (!rows.length) throw new Error("<text> is empty, no header row found");
+  var header = rows[0];
+  var normalized = header.map(normalizeHeader);
+  var columns = {};
+  FIELD_HEADERS.forEach(function (spec) {
+    for (var i = 0; i < spec[1].length; i++) {
+      var idx = normalized.indexOf(spec[1][i]);
+      if (idx >= 0) { columns[spec[0]] = idx; break; }
+    }
+  });
+  if (columns.id === undefined) {
+    throw new Error("<text> has no Ticket ID column (header is: " +
+      header.map(function (n) { return pyStrip(n); }).join(", ") + ")");
+  }
+  var findings = [], tickets = [], seenIds = new Set();
+  for (var idx = 1; idx < rows.length; idx++) {
+    var lineNumber = idx + 1;
+    var row = rows[idx];
+    if (!row.length || row.every(function (v) { return pyStrip(v) === ""; })) continue;
+    if (row.length !== header.length) {
+      findings.push(Finding("row " + lineNumber, "malformed-row", "error",
+        "row has " + row.length + " fields but the header has " + header.length +
+        ", so the row was skipped", lineNumber));
+      continue;
+    }
+    var cell = (function (rowCopy) {
+      return function (field) {
+        var i = columns[field];
+        return i === undefined ? "" : pyStrip(rowCopy[i]);
+      };
+    })(row);
+    var rawId = cell("id");
+    var ticketId = rawId || ("row " + lineNumber);
+    if (!rawId) {
+      findings.push(Finding(ticketId, "empty-ticket-id", "error",
+        "row has no ticket id, so the ticket is reported by its row number", lineNumber));
+    } else if (seenIds.has(rawId)) {
+      findings.push(Finding(ticketId, "duplicate-ticket-id", "error",
+        "ticket id appears more than once in the export, so the ticket was exported twice", lineNumber));
+    } else seenIds.add(rawId);
+
+    var statusRaw = cell("status");
+    var status = normalizeStatus(statusRaw);
+    var statusValid = true;
+    if (columns.status !== undefined && VALID_STATUSES.indexOf(status) < 0) {
+      statusValid = false;
+      findings.push(Finding(ticketId, "invalid-status", "error",
+        "status " + pyRepr(statusRaw) + " is not one of Open, Pending, Resolved, or Closed, so the status-dependent checks were skipped for this ticket", lineNumber));
+    }
+    var priorityRaw = cell("priority");
+    var priority = normalizePriority(priorityRaw);
+    if (columns.priority !== undefined && priority && VALID_PRIORITIES.indexOf(priority) < 0) {
+      findings.push(Finding(ticketId, "invalid-priority", "error",
+        "priority " + pyRepr(priorityRaw) + " is not one of Low, Medium, High, or Urgent", lineNumber));
+    }
+    var reopenedCount = null;
+    if (columns.reopened !== undefined) {
+      var pc = parseCountFull(cell("reopened"));
+      reopenedCount = pc.value;
+      if (!pc.valid) {
+        findings.push(Finding(ticketId, "invalid-count", "error",
+          "reopened count " + pyRepr(cell("reopened")) + " is not a valid non-negative whole number", lineNumber));
+      }
+    }
+    var record = {
+      id: ticketId, subject: cell("subject"),
+      has_subject_column: columns.subject !== undefined,
+      status: statusValid ? status : "",
+      has_status_column: columns.status !== undefined,
+      priority: priority, type: cell("type"),
+      requester_email: cell("requester_email"),
+      has_requester_column: columns.requester_email !== undefined,
+      agent: cell("agent"), has_agent_column: columns.agent !== undefined,
+      group: cell("group"), has_group_column: columns.group !== undefined,
+      source: cell("source"), tags: parseTags(cell("tags")),
+      reopened_count: reopenedCount,
+      created: null, first_response: null, first_response_hours: null,
+      resolution_hours: null, due_by: null, first_due: null,
+      resolved: null, closed: null,
+      created_blank: false, first_response_blank: false,
+      first_response_invalid: false, resolved_blank: false, closed_blank: false,
+      line: lineNumber
+    };
+    TIMESTAMP_FIELDS.forEach(function (spec) {
+      var field = spec[0], label = spec[1];
+      if (columns[field] === undefined) return;
+      var raw = cell(field);
+      if (!raw) {
+        if (field === "created" || field === "resolved" || field === "closed") record[field + "_blank"] = true;
+        return;
+      }
+      var parsed = parseTimestampFull(raw);
+      if (parsed === null) {
+        findings.push(Finding(ticketId, "invalid-timestamp", "error",
+          label + " " + pyRepr(raw) + " is not a readable date", lineNumber));
+      } else {
+        record[field] = parsed;
+        if (parsed.micro > asOf.micro && (field === "created" || field === "resolved" || field === "closed")) {
+          findings.push(Finding(ticketId, "future-timestamp", "error",
+            label + " " + fmtDateTime(parsed) + " is after the as-of date " + fmtDateTime(asOf), lineNumber));
+        }
+      }
+    });
+    if (columns.first_response !== undefined) {
+      var rawFr = cell("first_response");
+      if (!rawFr) record.first_response_blank = true;
+      else {
+        var parsedFr = parseTimestampFull(rawFr);
+        if (parsedFr !== null) {
+          record.first_response = parsedFr;
+          if (parsedFr.micro > asOf.micro) {
+            findings.push(Finding(ticketId, "future-timestamp", "error",
+              "First response time " + fmtDateTime(parsedFr) + " is after the as-of date " + fmtDateTime(asOf), lineNumber));
+          }
+        } else {
+          var hours = parseDurationHours(rawFr);
+          if (hours === null || hours < 0) {
+            record.first_response_invalid = true;
+            findings.push(Finding(ticketId, "invalid-timestamp", "error",
+              "First response time " + pyRepr(rawFr) + " is not a readable date or duration", lineNumber));
+          } else {
+            record.first_response_hours = hours;
+            if (record.created !== null) {
+              if (!isFinite(hours)) throw new Error("timedelta value out of range");
+              record.first_response = tsFromMicro(record.created.micro + BigInt(roundFixedStr(hours * 3600000000, 0)));
+            }
+          }
+        }
+      }
+    }
+    if (columns.resolution !== undefined) {
+      var rawRes = cell("resolution");
+      if (rawRes) {
+        var parsedRes = parseTimestampFull(rawRes);
+        if (parsedRes !== null && rawRes.indexOf("-") >= 0) {
+          if (record.resolved === null) { record.resolved = parsedRes; record.resolved_blank = false; }
+        } else {
+          var resHours = parseDurationHours(rawRes);
+          if (resHours === null || resHours < 0) {
+            findings.push(Finding(ticketId, "invalid-duration", "warning",
+              "Resolution time " + pyRepr(rawRes) + " is not a readable duration", lineNumber));
+          } else record.resolution_hours = resHours;
+        }
+      }
+    }
+    tickets.push(record);
+  }
+  return {tickets: tickets, findings: findings};
+}
+function firstResponseDelayHours(ticket) {
+  if (ticket.first_response_hours !== null) return ticket.first_response_hours;
+  if (ticket.first_response !== null && ticket.created !== null) {
+    return Number(ticket.first_response.micro - ticket.created.micro) / 3600000000.0;
+  }
+  return null;
+}
+function pyG(x) {
+  // Python "%g" formatting, 6 significant digits.
+  if (isNaN(x)) return "nan";
+  if (!isFinite(x)) return x > 0 ? "inf" : "-inf";
+  if (x === 0) return Object.is(x, -0) ? "-0" : "0";
+  var exp = Math.floor(Math.log10(Math.abs(x)));
+  var s;
+  if (exp < -4 || exp >= 6) {
+    s = x.toExponential(5).replace(/\.?0+e/, "e");
+    var parts = s.split("e");
+    var e = parseInt(parts[1], 10);
+    return parts[0] + "e" + (e < 0 ? "-" : "+") + (Math.abs(e) < 10 ? "0" : "") + Math.abs(e);
+  }
+  s = roundFixedStr(x, Math.max(0, 5 - exp));
+  if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, "");
+  return s;
+}
+function targetText(hours) {
+  if (hours < 1) return BigInt(roundFixedStr(hours * 60, 0)).toString() + "-minute";
+  if (Number.isInteger(hours)) return BigInt(hours).toString() + "-hour";
+  return pyG(hours) + "-hour";
+}
+function formatHours(hours) {
+  if (!isFinite(hours)) throw new Error("cannot convert float NaN to integer");
+  var minutes = BigInt(roundFixedStr(hours * 60, 0));
+  var whole = minutes / 60n, mins = minutes % 60n;
+  if (minutes < 0n && mins !== 0n) { whole -= 1n; mins += 60n; }
+  var hourWord = whole === 1n ? "hour" : "hours";
+  var minuteWord = mins === 1n ? "minute" : "minutes";
+  if (mins !== 0n && whole !== 0n) return whole + " " + hourWord + " " + mins + " " + minuteWord;
+  if (mins !== 0n) return mins + " " + minuteWord;
+  return whole + " " + hourWord;
+}
+function audit(tickets, asOf, opts) {
+  var findings = [];
+  tickets.forEach(function (ticket) {
+    function add(code, severity, message) {
+      findings.push(Finding(ticket.id, code, severity, message, ticket.line));
+    }
+    var status = ticket.status;
+    var unresolved = UNRESOLVED_STATUSES.indexOf(status) >= 0;
+    var resolved = RESOLVED_STATUSES.indexOf(status) >= 0;
+    var created = ticket.created;
+    var ageDays = created !== null ? Number(asOf.micro - created.micro) / 86400000000.0 : null;
+
+    if (unresolved && ticket.has_agent_column && !ticket.agent) {
+      add("unassigned-open", "error", "ticket is " + status + " with no agent, so no one owns it");
+    }
+    if (unresolved && ticket.first_response_blank && !ticket.first_response_invalid &&
+        created !== null && Number(asOf.micro - created.micro) / 1000000.0 > opts.first_response_hours * 3600) {
+      add("no-first-response", "error",
+        "ticket has no first response, so it is past the " + targetText(opts.first_response_hours) + " first response target");
+    }
+    var delay = firstResponseDelayHours(ticket);
+    if (delay !== null && delay > opts.first_response_hours) {
+      add("late-first-response", "warning",
+        "first response came " + formatHours(delay) + " after creation, past the " +
+        targetText(opts.first_response_hours) + " first response target");
+    }
+    if (unresolved && ticket.first_due !== null && ticket.first_response_blank && ticket.first_due.micro < asOf.micro) {
+      add("first-response-overdue", "error",
+        "first response was due by " + fmtDateTime(ticket.first_due) + " and the ticket still has no first response");
+    }
+    if (unresolved && ticket.due_by !== null && ticket.due_by.micro < asOf.micro) {
+      add("overdue-open", "error",
+        "ticket was due by " + fmtDateTime(ticket.due_by) + " and is still " + status);
+    }
+    if (unresolved && ticket.priority === "urgent" && ageDays !== null && ageDays > Number(opts.urgent_days)) {
+      add("urgent-open-too-long", "error",
+        "urgent ticket has been " + status + " for " + roundFixedStr(ageDays, 1) +
+        " days, more than the " + opts.urgent_days + " day urgent limit");
+    } else if (unresolved && ticket.priority === "high" && ageDays !== null && ageDays > Number(opts.high_days)) {
+      add("high-priority-stale", "warning",
+        "high priority ticket has been " + status + " for " + roundFixedStr(ageDays, 1) +
+        " days, more than the " + opts.high_days + " day high priority limit");
+    }
+    if (unresolved && ageDays !== null && ageDays > Number(opts.stale_days)) {
+      add("stale-open", "warning",
+        "ticket has been " + status + " since " + fmtDate(created) + ", more than " +
+        opts.stale_days + " days before the audit date");
+    }
+    if (resolved && ticket.has_agent_column && !ticket.agent) {
+      add("resolved-no-agent", "error", "ticket is " + status + " with no agent, so no one owned the fix");
+    }
+    if (resolved && ticket.first_response_blank) {
+      add("resolved-no-first-response", "error",
+        "ticket is " + status + " with no first response, so it was closed without anyone replying to the requester");
+    }
+    if (created !== null) {
+      [["first_response", "first response time"], ["resolved", "resolved time"], ["closed", "closed time"]]
+      .forEach(function (spec) {
+        var moment = ticket[spec[0]];
+        if (moment !== null && moment.micro < created.micro) {
+          add("date-contradiction", "error",
+            spec[1] + " " + fmtDateTime(moment) + " is before the created time " + fmtDateTime(created));
+        }
+      });
+    }
+    if (ticket.resolved !== null && ticket.closed !== null && ticket.closed.micro < ticket.resolved.micro) {
+      add("date-contradiction", "error",
+        "closed time " + fmtDateTime(ticket.closed) + " is before the resolved time " + fmtDateTime(ticket.resolved));
+    }
+    if (resolved && ticket.resolved_blank && ticket.resolved === null) {
+      add("missing-resolved-time", "warning",
+        "ticket is " + status + " but has no resolved time, so its resolution time cannot be measured");
+    }
+    if (status === "closed" && ticket.closed_blank) {
+      add("missing-closed-time", "warning",
+        "ticket is closed but has no closed time, so its close time cannot be measured");
+    }
+    if (status === "resolved" && ticket.resolved !== null &&
+        BigInt(daysBetween(asOf, ticket.resolved)) > opts.stale_days) {
+      add("resolved-not-closed", "warning",
+        "ticket was resolved " + fmtDate(ticket.resolved) + ", more than " + opts.stale_days +
+        " days before the audit date, and was never closed");
+    }
+    var reopenedCount = ticket.reopened_count;
+    if (unresolved && ((reopenedCount !== null && reopenedCount > 0n) || ticket.resolved !== null)) {
+      var details = [];
+      if (reopenedCount) details.push("reopened count is " + reopenedCount);
+      if (ticket.resolved !== null) {
+        details.push("it carries a resolved time of " + fmtDate(ticket.resolved) + " but is " + status + " again");
+      }
+      add("reopened-ticket", "warning",
+        "ticket was reopened after being resolved (" + details.join("; ") + "), so the first fix did not hold");
+    }
+    if (ticket.resolution_hours !== null && created !== null && ticket.resolved !== null) {
+      var actual = Number(ticket.resolved.micro - created.micro) / 3600000000.0;
+      var stated = ticket.resolution_hours;
+      if (actual >= 0 && Math.abs(actual - stated) > Math.max(1.0, 0.5 * actual)) {
+        add("resolution-time-mismatch", "warning",
+          "resolution time says " + formatHours(stated) + " but created to resolved spans " + formatHours(actual));
+      }
+    }
+    if (unresolved && ticket.has_group_column && !ticket.group) {
+      add("no-group", "warning",
+        "ticket is " + status + " with no group, so it sits outside every team queue");
+    }
+    if (ticket.has_requester_column) {
+      if (!ticket.requester_email) {
+        add("no-requester-email", "error", "ticket has no requester email, so no one can be contacted about it");
+      } else if (!emailIsValid(ticket.requester_email)) {
+        add("invalid-requester-email", "error",
+          "requester email " + pyRepr(ticket.requester_email) + " has no usable domain, so it cannot receive a reply");
+      }
+    }
+    if (ticket.has_subject_column && isPlaceholderSubject(ticket.subject)) {
+      var detail = !pyStrip(ticket.subject) ? "ticket has an empty subject"
+        : "ticket subject " + pyRepr(ticket.subject) + " is a bare placeholder";
+      add("empty-subject", "error", detail + ", so the ticket cannot be searched or triaged by subject");
+    }
+  });
+
+  var byKey = new Map();
+  tickets.forEach(function (ticket) {
+    var email = normalizeEmail(ticket.requester_email);
+    var subject = normalizeSubject(ticket.subject);
+    if (!email || !subject || ticket.created === null) return;
+    var key = email + "\0" + subject;
+    if (!byKey.has(key)) byKey.set(key, {email: email, subject: subject, group: []});
+    byKey.get(key).group.push(ticket);
+  });
+  var entries = Array.from(byKey.values()).sort(function (a, b) {
+    return cmpPyStr(a.email, b.email) || cmpPyStr(a.subject, b.subject);
+  });
+  entries.forEach(function (entry) {
+    var group = entry.group.slice().sort(function (a, b) {
+      return a.created.micro < b.created.micro ? -1 : (a.created.micro > b.created.micro ? 1 : 0);
+    });
+    for (var i = 1; i < group.length; i++) {
+      var previous = group[i - 1], ticket = group[i];
+      var gap = daysBetween(ticket.created, previous.created);
+      if (BigInt(gap) > opts.dup_days) continue;
+      findings.push(Finding(ticket.id, "duplicate-ticket", "error",
+        "ticket duplicates ticket " + previous.id + ": same requester (" + entry.email +
+        ") and same subject " + pyRepr(ticket.subject) + " within " + opts.dup_days +
+        " days, so the requester filed the same request twice", ticket.line));
+    }
+  });
+  return findings;
+}
+function riskLevel(score) {
+  if (score >= 20) return "HIGH";
+  if (score >= 6) return "MEDIUM";
+  return "LOW";
+}
+function summarize(tickets, findings) {
+  var errors = findings.filter(function (f) { return f.severity === "error"; }).length;
+  var warnings = findings.length - errors;
+  var byLine = new Map();
+  findings.forEach(function (f) {
+    if (f.line === null || f.line === undefined) return;
+    if (!byLine.has(f.line)) byLine.set(f.line, [0, 0]);
+    byLine.get(f.line)[f.severity === "error" ? 0 : 1]++;
+  });
+  function lineCounts(line) { return byLine.get(line) || [0, 0]; }
+  var perTicket = tickets.map(function (ticket) {
+    var counts = lineCounts(ticket.line);
+    var score = 10 * counts[0] + 3 * counts[1];
+    return {ticket: ticket.id, subject: ticket.subject,
+      status: ticket.status || "unknown", priority: ticket.priority || "-",
+      agent: ticket.agent || "(unassigned)", group: ticket.group || "(no group)",
+      errors: counts[0], warnings: counts[1], score: score, risk: riskLevel(score)};
+  });
+  perTicket.sort(function (a, b) { return (b.score - a.score) || cmpPyStr(a.ticket, b.ticket); });
+  var statusCounts = {}, priorityCounts = {};
+  VALID_STATUSES.concat(["unknown"]).forEach(function (s) { statusCounts[s] = 0; });
+  tickets.forEach(function (t) { statusCounts[t.status || "unknown"]++; });
+  var knownPriority = 0;
+  VALID_PRIORITIES.forEach(function (p) {
+    priorityCounts[p] = tickets.filter(function (t) { return t.priority === p; }).length;
+    knownPriority += priorityCounts[p];
+  });
+  priorityCounts.unknown = tickets.length - knownPriority;
+  var openTickets = tickets.filter(function (t) { return UNRESOLVED_STATUSES.indexOf(t.status) >= 0; });
+  function openTable(field, blankLabel) {
+    var table = new Map();
+    openTickets.forEach(function (ticket) {
+      var name = ticket[field] || blankLabel;
+      if (!table.has(name)) {
+        var entry = {};
+        entry[field] = name; entry.open = 0; entry.errors = 0; entry.warnings = 0;
+        table.set(name, entry);
+      }
+      var e = table.get(name);
+      e.open++; e.errors += lineCounts(ticket.line)[0]; e.warnings += lineCounts(ticket.line)[1];
+    });
+    return Array.from(table.values()).sort(function (a, b) {
+      return (b.open - a.open) || cmpPyStr(a[field], b[field]);
+    });
+  }
+  var perAgent = openTable("agent", "(unassigned)");
+  var perGroup = openTable("group", "(no group)");
+  var totalReopens = 0n;
+  tickets.forEach(function (t) { if (t.reopened_count !== null) totalReopens += t.reopened_count; });
+  var denom = Math.max(tickets.length, 1);
+  var health = Math.max(0, 100 - Math.floor((100 * errors + 20 * warnings) / denom));
+  var byCodeOrder = [], byCodeCounts = new Map();
+  findings.forEach(function (f) {
+    if (!byCodeCounts.has(f.code)) { byCodeCounts.set(f.code, 0); byCodeOrder.push(f.code); }
+    byCodeCounts.set(f.code, byCodeCounts.get(f.code) + 1);
+  });
+  var findingsByCode = {};
+  byCodeOrder.slice().sort(function (a, b) { return byCodeCounts.get(b) - byCodeCounts.get(a); })
+    .forEach(function (code) { findingsByCode[code] = byCodeCounts.get(code); });
+  return {
+    tickets: tickets.length, findings: findings.length, errors: errors, warnings: warnings,
+    health_score: health, open_tickets: openTickets.length,
+    status_counts: statusCounts, priority_counts: priorityCounts,
+    total_reopens: totalReopens, findings_by_code: findingsByCode,
+    per_ticket: perTicket, per_agent: perAgent, per_group: perGroup,
+    busiest_agent: perAgent.length ? perAgent[0] : null,
+    busiest_group: perGroup.length ? perGroup[0] : null
+  };
+}
+function renderText(summary, findings, opts, asOf) {
+  var lines = [];
+  lines.push("freshdesk-ticket-doctor " + VERSION);
+  lines.push("Tickets: " + summary.tickets + "  Open or pending: " + summary.open_tickets);
+  lines.push("Audit date: " + fmtDateTime(asOf) + "  First response target: " +
+    formatHours(opts.first_response_hours) + "  Stale limit: " + opts.stale_days +
+    " days  Duplicate window: " + opts.dup_days + " days");
+  lines.push("Health score: " + summary.health_score + "/100");
+  lines.push("Errors: " + summary.errors + "  Warnings: " + summary.warnings);
+  lines.push("");
+  lines.push("Status summary:");
+  VALID_STATUSES.concat(["unknown"]).forEach(function (status) {
+    lines.push("  " + padRightCp(status, 10) + " " + summary.status_counts[status]);
+  });
+  lines.push("Priority summary:");
+  VALID_PRIORITIES.concat(["unknown"]).forEach(function (priority) {
+    lines.push("  " + padRightCp(priority, 10) + " " + summary.priority_counts[priority]);
+  });
+  lines.push("Total reopens across tickets: " + summary.total_reopens);
+  lines.push("");
+  lines.push("Open tickets per agent:");
+  lines.push(padRightCp("agent", 16) + " " + padLeftCp("open", 5) + " " + padLeftCp("errors", 6) + " " + padLeftCp("warnings", 8));
+  summary.per_agent.forEach(function (entry) {
+    lines.push(padRightCp(truncCp(entry.agent, 16), 16) + " " + padLeftCp(String(entry.open), 5) +
+      " " + padLeftCp(String(entry.errors), 6) + " " + padLeftCp(String(entry.warnings), 8));
+  });
+  lines.push("");
+  lines.push("Open tickets per group:");
+  lines.push(padRightCp("group", 16) + " " + padLeftCp("open", 5) + " " + padLeftCp("errors", 6) + " " + padLeftCp("warnings", 8));
+  summary.per_group.forEach(function (entry) {
+    lines.push(padRightCp(truncCp(entry.group, 16), 16) + " " + padLeftCp(String(entry.open), 5) +
+      " " + padLeftCp(String(entry.errors), 6) + " " + padLeftCp(String(entry.warnings), 8));
+  });
+  if (summary.busiest_agent !== null) {
+    var ac = summary.busiest_agent.open;
+    lines.push("Most loaded agent: " + summary.busiest_agent.agent + " with " + ac +
+      " open " + (ac === 1 ? "ticket" : "tickets"));
+  }
+  if (summary.busiest_group !== null) {
+    var gc = summary.busiest_group.open;
+    lines.push("Busiest group: " + summary.busiest_group.group + " with " + gc +
+      " open " + (gc === 1 ? "ticket" : "tickets"));
+  }
+  lines.push("");
+  lines.push("Per-ticket health table (riskiest first):");
+  lines.push(padRightCp("ticket", 8) + " " + padRightCp("subject", 24) + " " + padRightCp("status", 9) +
+    " " + padRightCp("priority", 8) + " " + padRightCp("agent", 14) + " " + padLeftCp("errors", 6) +
+    " " + padLeftCp("warnings", 8) + " " + padLeftCp("score", 5) + " " + padRightCp("risk", 6));
+  summary.per_ticket.forEach(function (entry) {
+    lines.push(padRightCp(entry.ticket, 8) + " " + padRightCp(truncCp(entry.subject, 24), 24) + " " +
+      padRightCp(entry.status, 9) + " " + padRightCp(entry.priority, 8) + " " +
+      padRightCp(truncCp(entry.agent, 14), 14) + " " + padLeftCp(String(entry.errors), 6) + " " +
+      padLeftCp(String(entry.warnings), 8) + " " + padLeftCp(String(entry.score), 5) + " " +
+      padRightCp(entry.risk, 6));
+  });
+  if (findings.length) {
+    lines.push("");
+    lines.push("Findings by code:");
+    Object.keys(summary.findings_by_code).forEach(function (code) {
+      lines.push("  " + code + " x" + summary.findings_by_code[code]);
+    });
+    lines.push("");
+    lines.push("Findings:");
+    var grouped = new Map();
+    findings.forEach(function (f) {
+      var key = f.severity + "\0" + f.code;
+      if (!grouped.has(key)) grouped.set(key, {severity: f.severity, code: f.code, group: []});
+      grouped.get(key).group.push(f);
+    });
+    var groups = Array.from(grouped.values()).sort(function (a, b) {
+      var sa = a.severity === "error" ? 0 : 1, sb = b.severity === "error" ? 0 : 1;
+      return (sa - sb) || (b.group.length - a.group.length) || cmpPyStr(a.code, b.code);
+    });
+    groups.forEach(function (entry) {
+      lines.push("[" + entry.severity.toUpperCase() + "] " + entry.code + " x" + entry.group.length);
+      var shown = opts.verbose ? entry.group
+        : entry.group.slice(0, opts.max_examples > 9007199254740991n ? undefined : Number(opts.max_examples));
+      shown.forEach(function (f) { lines.push("  " + f.ticket + ": " + f.message); });
+      if (entry.group.length > shown.length) {
+        lines.push("  ... and " + (entry.group.length - shown.length) + " more (use --verbose)");
+      }
+    });
+  } else {
+    lines.push("");
+    lines.push("No findings. This export is clean.");
+  }
+  return lines.join("\n") + "\n";
+}
+function renderJson(summary, findings, asOf) {
+  var report = {
+    tool: "freshdesk-ticket-doctor", version: VERSION,
+    as_of: fmtDate(asOf) + "T" + p2(asOf.h) + ":" + p2(asOf.mi) + ":" + p2(asOf.s || 0),
+    summary: summary,
+    findings: findings.map(function (f) {
+      return {ticket: f.ticket, code: f.code, severity: f.severity, message: f.message};
+    })
+  };
+  return pyJson(report, 0) + "\n";
+}
+function parseIntOptionBig(v, defValue, flagName) {
+  if (v === undefined || v === null || v === "") return defValue;
+  var t = pyStrip(String(v));
+  var m = /^([+-]?)([0-9](?:_?[0-9])*)$/.exec(t);
+  if (!m) throw new Error("argument " + flagName + ": invalid int value: " + pyRepr(String(v)));
+  var value = BigInt(m[2].replace(/_/g, ""));
+  return m[1] === "-" ? -value : value;
+}
+function parseFloatOption(v, defValue, flagName) {
+  if (v === undefined || v === null || v === "") return defValue;
+  var f = pyFloat(String(v));
+  if (f === null) throw new Error("argument " + flagName + ": invalid float value: " + pyRepr(String(v)));
+  return f;
+}
+window.runTool = function (csvText, options) {
+  options = options || {};
+  try {
+    var opts = {
+      first_response_hours: parseFloatOption(options.firstResponseHours, 4, "--first-response-hours"),
+      stale_days: parseIntOptionBig(options.staleDays, 14n, "--stale-days"),
+      dup_days: parseIntOptionBig(options.dupDays, 7n, "--dup-days"),
+      urgent_days: parseIntOptionBig(options.urgentDays, 1n, "--urgent-days"),
+      high_days: parseIntOptionBig(options.highDays, 3n, "--high-days"),
+      max_examples: parseIntOptionBig(options.maxExamples, 5n, "--max-examples"),
+      verbose: !!options.verbose
+    };
+    if (opts.first_response_hours < 0) return "ERROR: --first-response-hours must be at least 0\n";
+    if (opts.stale_days < 0n) return "ERROR: --stale-days must be at least 0\n";
+    if (opts.dup_days < 0n) return "ERROR: --dup-days must be at least 0\n";
+    if (opts.urgent_days < 0n) return "ERROR: --urgent-days must be at least 0\n";
+    if (opts.high_days < 0n) return "ERROR: --high-days must be at least 0\n";
+    if (opts.max_examples < 0n) return "ERROR: --max-examples must be at least 0\n";
+    var asOf;
+    if (options.asOf === undefined || options.asOf === null || String(options.asOf) === "") {
+      asOf = nowTs();
+    } else {
+      asOf = parseTimestampFull(String(options.asOf));
+      if (asOf === null) return "ERROR: --as-of " + pyRepr(String(options.asOf)) + " is not a readable date\n";
+    }
+    var parsed = parseTickets(csvText === undefined || csvText === null ? "" : String(csvText), asOf);
+    var findings = parsed.findings.concat(audit(parsed.tickets, asOf, opts));
+    var summary = summarize(parsed.tickets, findings);
+    if (options.json) return renderJson(summary, findings, asOf);
+    return renderText(summary, findings, opts, asOf);
+  } catch (e) {
+    return "ERROR: " + e.message + "\n";
+  }
+};
+function pyJsonEscape(s) {
+  var out = '"';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i), ch = s[i];
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (ch === "\b") out += "\\b";
+    else if (ch === "\f") out += "\\f";
+    else if (c < 0x20 || c > 0x7e) {
+      var hex = c.toString(16);
+      while (hex.length < 4) hex = "0" + hex;
+      out += "\\u" + hex;
+    } else out += ch;
+  }
+  return out + '"';
+}
+function pyJson(value, ind) {
+  var pad = " ".repeat(ind), pad2 = " ".repeat(ind + 2);
+  if (value === null) return "null";
+  if (value === true) return "true";
+  if (value === false) return "false";
+  if (typeof value === "bigint") return value.toString();
+  if (value && value.__raw !== undefined) return value.__raw;
+  if (typeof value === "number") return String(value);
+  if (typeof value === "string") return pyJsonEscape(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    return "[\n" + value.map(function (item) {
+      return pad2 + pyJson(item, ind + 2);
+    }).join(",\n") + "\n" + pad + "]";
+  }
+  var keys = Object.keys(value);
+  if (!keys.length) return "{}";
+  return "{\n" + keys.map(function (k) {
+    return pad2 + pyJsonEscape(k) + ": " + pyJson(value[k], ind + 2);
+  }).join(",\n") + "\n" + pad + "}";
+}
+</script>
+<script>
+var SAMPLE = "Ticket ID,Subject,Status,Priority,Type,Requester Email,Agent,Group,Created time,First response time,Resolution time,Due by time,First response due by,Tags,Source,Resolved time,Closed time,Reopened count\n101,Refund request for order 4821,Open,High,Question,maya@acme.com,Sara Kim,Billing,2026-12-12 09:00,2026-12-12 10:00,,2026-12-14 09:00,2026-12-12 13:00,\"billing,refund\",Email,,,0\n102,Cannot log in after password reset,Open,Medium,Question,omar@beta.com,,Support,2026-12-11 09:00,,,2026-12-15 09:00,,login,Email,,,0\n103,Checkout is down for all customers,Open,Urgent,Incident,priya@gamma.com,Tom Reed,Support,2026-12-10 09:00,2026-12-10 09:20,,2026-12-11 09:00,2026-12-10 10:00,,Email,,,0\n104,Password reset link expired,Resolved,Medium,Question,lena@delta.com,,Support,2026-12-04 09:00,,,,,,Email,2026-12-05 11:00,,0\n105,Invoice copy request,Closed,Medium,Question,nia@alpha.com,Ana Ruiz,Billing,2026-12-04 09:00,2026-12-04 10:00,,,,,Email,,2026-12-06 09:00,0\n106,Address change on account,Resolved,Medium,Question,sam@beta.com,Ana Ruiz,Support,2026-12-08 09:00,2026-12-08 10:00,,,,,Email,2026-12-07 09:00,,0\n107,Sync keeps failing on import,Open,Medium,Question,kim@gamma.com,Tom Reed,Technical,2026-12-09 09:00,2026-12-09 10:00,,,,,Email,2026-12-10 09:00,,2\n108,REFUND REQUEST FOR ORDER 4821!,Open,High,Question,maya@acme.com,Sara Kim,Billing,2026-12-12 15:00,2026-12-12 16:00,,,,,Email,,,0\n109,No subject,Open,Medium,Question,rob@delta.com,Ana Ruiz,Support,2026-12-12 08:00,2026-12-12 09:00,,,,,Email,,,0\n110,Where is my invoice,Open,Medium,Question,,Tom Reed,Billing,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0\n111,Feature request dark mode,Banana,Medium,Question,dana@theta.com,Sara Kim,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0\n112,Export button broken,Open,Critical,Question,eli@acme.com,Sara Kim,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0\n113,Scheduled maintenance question,Open,Medium,Question,fay@beta.com,Tom Reed,Support,2026-12-20 09:00,,,,,,Email,,,0\n114,Waiting on the vendor for a part,Pending,Medium,Question,ana@acme.com,Ana Ruiz,Technical,2026-11-20 09:00,2026-11-20 10:00,,,,,Email,,,0\n115,Old resolved ticket never closed,Resolved,Low,Question,ben@beta.com,Tom Reed,Billing,2026-10-30 09:00,2026-10-30 10:00,,,,,Email,2026-11-01 09:00,,0\n116,Slow first reply example,Open,Medium,Question,cara@gamma.com,Sara Kim,Support,2026-12-12 01:00,2026-12-12 09:00,,,,,Email,,,0\n117,First response SLA missed,Open,Medium,Question,dee@delta.com,Tom Reed,Support,2026-12-12 20:00,,,,2026-12-12 23:00,,Email,,,0\n118,High priority waiting three days,Open,High,Question,gil@acme.com,Ana Ruiz,Support,2026-12-08 09:00,2026-12-08 10:00,,2026-12-20 09:00,,,Email,,,0\n119,Reply address looks wrong,Open,Medium,Question,not-an-email,Sara Kim,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0\n101,Different subject same id,Open,Medium,Question,hal@beta.com,Tom Reed,Support,2026-12-12 11:00,2026-12-12 12:00,,,,,Email,,,0\n121,Malformed row with too few fields,Open\n,Ticket with no id,Open,Medium,Question,ivy@gamma.com,Ana Ruiz,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0\n123,Created date is unreadable,Open,Medium,Question,jay@delta.com,Sara Kim,Support,not-a-date,,,,,,Email,,,0\n124,Reopened count is a word,Open,Medium,Question,kay@acme.com,Tom Reed,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,two\n125,Closed before it was resolved,Closed,Medium,Question,leo@beta.com,Ana Ruiz,Support,2026-12-01 09:00,2026-12-01 10:00,,,,,Email,2026-12-05 09:00,2026-12-04 09:00,0\n126,Ticket with no group,Open,Medium,Question,mia@gamma.com,Sara Kim,,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0\n127,Resolution time does not add up,Resolved,Medium,Question,ned@delta.com,Tom Reed,Support,2026-12-10 09:00,2026-12-10 10:00,2,,,,Email,2026-12-11 09:00,,0\n128,Closed cleanly,Closed,Medium,Question,ola@acme.com,Sara Kim,Support,2026-12-01 09:00,2026-12-01 10:00,24,,,,Email,2026-12-02 09:00,2026-12-03 09:00,0\n129,Pending on customer reply,Pending,Medium,Question,pam@beta.com,Ana Ruiz,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0\n130,First response recorded as duration,Open,Medium,Question,que@gamma.com,Ana Ruiz,Support,2026-12-12 09:00,45m,,,,,Email,,,0\n";
+var inputEl = document.getElementById("input");
+var outEl = document.getElementById("out");
+var formatEl = document.getElementById("opt-format");
+var asOfEl = document.getElementById("opt-asof");
+var firstEl = document.getElementById("opt-first");
+var staleEl = document.getElementById("opt-stale");
+var dupEl = document.getElementById("opt-dup");
+var urgentEl = document.getElementById("opt-urgent");
+var highEl = document.getElementById("opt-high");
+var maxEl = document.getElementById("opt-max");
+var verboseEl = document.getElementById("opt-verbose");
+var lastReport = "";
+function readFileInto(el, input) {
+  input.addEventListener("change", function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { el.value = String(reader.result || ""); };
+    reader.readAsText(f);
+  });
+}
+readFileInto(inputEl, document.getElementById("file"));
+function runNow() {
+  var options = {
+    firstResponseHours: firstEl.value,
+    staleDays: staleEl.value,
+    dupDays: dupEl.value,
+    urgentDays: urgentEl.value,
+    highDays: highEl.value,
+    maxExamples: maxEl.value,
+    verbose: verboseEl.checked,
+    asOf: asOfEl.value,
+    json: formatEl.value === "json"
+  };
+  try {
+    lastReport = window.runTool(inputEl.value, options);
+    outEl.textContent = lastReport;
+  } catch (e) {
+    lastReport = "ERROR: " + e.message + "\n";
+    outEl.textContent = lastReport;
+  }
+}
+function loadSample() {
+  inputEl.value = SAMPLE;
+  firstEl.value = "4";
+  staleEl.value = "14";
+  dupEl.value = "7";
+  urgentEl.value = "1";
+  highEl.value = "3";
+  maxEl.value = "5";
+  verboseEl.checked = false;
+  asOfEl.value = "2026-12-13";
+  formatEl.value = "text";
+}
+document.getElementById("sample").addEventListener("click", function () {
+  loadSample();
+  runNow();
+});
+document.getElementById("run").addEventListener("click", runNow);
+document.getElementById("download").addEventListener("click", function () {
+  var text = lastReport || outEl.textContent;
+  var blob = new Blob([text], { type: "text/plain" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = formatEl.value === "json" ? "freshdesk-ticket-report.json" : "freshdesk-ticket-report.txt";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+loadSample();
+runNow();
+</script>
+</body>
+</html>
