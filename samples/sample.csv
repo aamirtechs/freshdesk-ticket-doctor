@@ -1,0 +1,31 @@
+Ticket ID,Subject,Status,Priority,Type,Requester Email,Agent,Group,Created time,First response time,Resolution time,Due by time,First response due by,Tags,Source,Resolved time,Closed time,Reopened count
+101,Refund request for order 4821,Open,High,Question,maya@acme.com,Sara Kim,Billing,2026-12-12 09:00,2026-12-12 10:00,,2026-12-14 09:00,2026-12-12 13:00,"billing,refund",Email,,,0
+102,Cannot log in after password reset,Open,Medium,Question,omar@beta.com,,Support,2026-12-11 09:00,,,2026-12-15 09:00,,login,Email,,,0
+103,Checkout is down for all customers,Open,Urgent,Incident,priya@gamma.com,Tom Reed,Support,2026-12-10 09:00,2026-12-10 09:20,,2026-12-11 09:00,2026-12-10 10:00,,Email,,,0
+104,Password reset link expired,Resolved,Medium,Question,lena@delta.com,,Support,2026-12-04 09:00,,,,,,Email,2026-12-05 11:00,,0
+105,Invoice copy request,Closed,Medium,Question,nia@alpha.com,Ana Ruiz,Billing,2026-12-04 09:00,2026-12-04 10:00,,,,,Email,,2026-12-06 09:00,0
+106,Address change on account,Resolved,Medium,Question,sam@beta.com,Ana Ruiz,Support,2026-12-08 09:00,2026-12-08 10:00,,,,,Email,2026-12-07 09:00,,0
+107,Sync keeps failing on import,Open,Medium,Question,kim@gamma.com,Tom Reed,Technical,2026-12-09 09:00,2026-12-09 10:00,,,,,Email,2026-12-10 09:00,,2
+108,REFUND REQUEST FOR ORDER 4821!,Open,High,Question,maya@acme.com,Sara Kim,Billing,2026-12-12 15:00,2026-12-12 16:00,,,,,Email,,,0
+109,No subject,Open,Medium,Question,rob@delta.com,Ana Ruiz,Support,2026-12-12 08:00,2026-12-12 09:00,,,,,Email,,,0
+110,Where is my invoice,Open,Medium,Question,,Tom Reed,Billing,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0
+111,Feature request dark mode,Banana,Medium,Question,dana@theta.com,Sara Kim,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0
+112,Export button broken,Open,Critical,Question,eli@acme.com,Sara Kim,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0
+113,Scheduled maintenance question,Open,Medium,Question,fay@beta.com,Tom Reed,Support,2026-12-20 09:00,,,,,,Email,,,0
+114,Waiting on the vendor for a part,Pending,Medium,Question,ana@acme.com,Ana Ruiz,Technical,2026-11-20 09:00,2026-11-20 10:00,,,,,Email,,,0
+115,Old resolved ticket never closed,Resolved,Low,Question,ben@beta.com,Tom Reed,Billing,2026-10-30 09:00,2026-10-30 10:00,,,,,Email,2026-11-01 09:00,,0
+116,Slow first reply example,Open,Medium,Question,cara@gamma.com,Sara Kim,Support,2026-12-12 01:00,2026-12-12 09:00,,,,,Email,,,0
+117,First response SLA missed,Open,Medium,Question,dee@delta.com,Tom Reed,Support,2026-12-12 20:00,,,,2026-12-12 23:00,,Email,,,0
+118,High priority waiting three days,Open,High,Question,gil@acme.com,Ana Ruiz,Support,2026-12-08 09:00,2026-12-08 10:00,,2026-12-20 09:00,,,Email,,,0
+119,Reply address looks wrong,Open,Medium,Question,not-an-email,Sara Kim,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0
+101,Different subject same id,Open,Medium,Question,hal@beta.com,Tom Reed,Support,2026-12-12 11:00,2026-12-12 12:00,,,,,Email,,,0
+121,Malformed row with too few fields,Open
+,Ticket with no id,Open,Medium,Question,ivy@gamma.com,Ana Ruiz,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0
+123,Created date is unreadable,Open,Medium,Question,jay@delta.com,Sara Kim,Support,not-a-date,,,,,,Email,,,0
+124,Reopened count is a word,Open,Medium,Question,kay@acme.com,Tom Reed,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,two
+125,Closed before it was resolved,Closed,Medium,Question,leo@beta.com,Ana Ruiz,Support,2026-12-01 09:00,2026-12-01 10:00,,,,,Email,2026-12-05 09:00,2026-12-04 09:00,0
+126,Ticket with no group,Open,Medium,Question,mia@gamma.com,Sara Kim,,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0
+127,Resolution time does not add up,Resolved,Medium,Question,ned@delta.com,Tom Reed,Support,2026-12-10 09:00,2026-12-10 10:00,2,,,,Email,2026-12-11 09:00,,0
+128,Closed cleanly,Closed,Medium,Question,ola@acme.com,Sara Kim,Support,2026-12-01 09:00,2026-12-01 10:00,24,,,,Email,2026-12-02 09:00,2026-12-03 09:00,0
+129,Pending on customer reply,Pending,Medium,Question,pam@beta.com,Ana Ruiz,Support,2026-12-12 09:00,2026-12-12 10:00,,,,,Email,,,0
+130,First response recorded as duration,Open,Medium,Question,que@gamma.com,Ana Ruiz,Support,2026-12-12 09:00,45m,,,,,Email,,,0

@@ -1,0 +1,6 @@
+Ticket ID,Subject,Status,Priority,Type,Requester Email,Agent,Group,Created time,First response time,Resolution time,Due by time,First response due by,Tags,Source,Resolved time,Closed time,Reopened count
+201,Refund request for order 4821,Open,High,Question,maya@acme.com,Sara Kim,Billing,2026-12-12 09:00,2026-12-12 10:00,,2026-12-14 09:00,2026-12-12 13:00,"billing,refund",Email,,,0
+202,Cannot log in after password reset,Open,Medium,Question,omar@beta.com,Tom Reed,Support,2026-12-12 08:00,2026-12-12 09:00,,,,,Email,,,0
+203,Waiting on customer documents,Pending,Medium,Question,priya@gamma.com,Ana Ruiz,Billing,2026-12-11 09:00,2026-12-11 10:00,,,,,Email,,,0
+204,Invoice shows the wrong total,Resolved,Medium,Question,dana@theta.com,Sara Kim,Billing,2026-12-10 09:00,2026-12-10 10:00,24,,,,Email,2026-12-11 09:00,,0
+205,Closed cleanly,Closed,Medium,Question,nia@alpha.com,Sara Kim,Support,2026-12-01 09:00,2026-12-01 10:00,24,,,,Email,2026-12-02 09:00,2026-12-03 09:00,0

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freshdesk-ticket-doctor"
+version = "1.0.0"
+description = "Audit a Freshdesk tickets CSV export for unassigned, unreplied, overdue, reopened, and stuck tickets"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+
+[project.scripts]
+freshdesk-ticket-doctor = "freshdesk_ticket_doctor:main_entry"
+
+[tool.setuptools]
+py-modules = ["freshdesk_ticket_doctor"]

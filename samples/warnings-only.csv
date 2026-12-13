@@ -1,0 +1,4 @@
+Ticket ID,Subject,Status,Priority,Type,Requester Email,Agent,Group,Created time,First response time,Resolution time,Due by time,First response due by,Tags,Source,Resolved time,Closed time,Reopened count
+301,Waiting on the vendor for a part,Pending,Medium,Question,ana@acme.com,Ana Ruiz,Technical,2026-11-20 09:00,2026-11-20 10:00,,,,,Email,,,0
+302,Old resolved ticket never closed,Resolved,Low,Question,ben@beta.com,Tom Reed,Billing,2026-10-30 09:00,2026-10-30 10:00,,,,,Email,2026-11-01 09:00,,0
+303,Slow first reply example,Open,Medium,Question,cara@gamma.com,Sara Kim,Support,2026-12-12 01:00,2026-12-12 09:00,,,,,Email,,,0
