@@ -657,6 +657,24 @@ class TestSummaryAndRender(unittest.TestCase):
                        "[ERROR] unassigned-open x1"):
             self.assertIn(needle, text)
 
+    def test_busiest_group_header_follows_findings_counts(self):
+        _, findings, summary = self.sample("sample.csv")
+        text = doctor.render_text(
+            summary, findings, doctor.default_opts(), AS_OF)
+        lines = text.splitlines()
+        header_end = lines.index("Errors: 21  Warnings: 8")
+        marker = "Busiest group: Support with 15 open tickets"
+        self.assertEqual(lines[header_end + 1], marker)
+        self.assertEqual(lines.count(marker), 2)
+
+    def test_busiest_group_header_omitted_without_open_tickets(self):
+        tickets, findings = audit_rows([make_row(status="Closed")])
+        summary = doctor.summarize(tickets, findings)
+        self.assertEqual(summary["open_tickets"], 0)
+        text = doctor.render_text(
+            summary, findings, doctor.default_opts(), AS_OF)
+        self.assertNotIn("Busiest group:", text)
+
     def test_render_text_clean(self):
         _, findings, summary = self.sample("clean.csv")
         text = doctor.render_text(
