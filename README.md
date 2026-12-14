@@ -173,6 +173,7 @@ Tickets: 29  Open or pending: 21
 Audit date: 2026-12-13 00:00  First response target: 4 hours  Stale limit: 14 days  Duplicate window: 7 days
 Health score: 23/100
 Errors: 21  Warnings: 8
+Busiest group: Support with 15 open tickets
 
 Status summary:
   open       19
@@ -341,6 +342,7 @@ Tickets: 5  Open or pending: 3
 Audit date: 2026-12-13 00:00  First response target: 4 hours  Stale limit: 14 days  Duplicate window: 7 days
 Health score: 100/100
 Errors: 0  Warnings: 0
+Busiest group: Billing with 2 open tickets
 
 Status summary:
   open       2
@@ -398,6 +400,7 @@ Tickets: 3  Open or pending: 2
 Audit date: 2026-12-13 00:00  First response target: 4 hours  Stale limit: 14 days  Duplicate window: 7 days
 Health score: 80/100
 Errors: 0  Warnings: 3
+Busiest group: Support with 1 open ticket
 
 Status summary:
   open       1
