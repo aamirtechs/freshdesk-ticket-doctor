@@ -941,6 +941,13 @@ function renderText(summary, findings, opts, asOf) {
     " days  Duplicate window: " + opts.dup_days + " days");
   lines.push("Health score: " + summary.health_score + "/100");
   lines.push("Errors: " + summary.errors + "  Warnings: " + summary.warnings);
+  var busiestGroupLine = null;
+  if (summary.busiest_group !== null && summary.busiest_group.open > 0) {
+    var gc = summary.busiest_group.open;
+    busiestGroupLine = "Busiest group: " + summary.busiest_group.group + " with " + gc +
+      " open " + (gc === 1 ? "ticket" : "tickets");
+    lines.push(busiestGroupLine);
+  }
   lines.push("");
   lines.push("Status summary:");
   VALID_STATUSES.concat(["unknown"]).forEach(function (status) {
@@ -970,10 +977,8 @@ function renderText(summary, findings, opts, asOf) {
     lines.push("Most loaded agent: " + summary.busiest_agent.agent + " with " + ac +
       " open " + (ac === 1 ? "ticket" : "tickets"));
   }
-  if (summary.busiest_group !== null) {
-    var gc = summary.busiest_group.open;
-    lines.push("Busiest group: " + summary.busiest_group.group + " with " + gc +
-      " open " + (gc === 1 ? "ticket" : "tickets"));
+  if (busiestGroupLine !== null) {
+    lines.push(busiestGroupLine);
   }
   lines.push("");
   lines.push("Per-ticket health table (riskiest first):");
