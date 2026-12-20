@@ -15,7 +15,8 @@ a closed ticket with no resolved time, reopened
 tickets, duplicate tickets (same requester and
 normalized subject within N days), tickets whose
 subject is empty or a bare placeholder, tickets
-with no requester email, and bad data such as
+with no requester email or a personal mailbox
+requester email, and bad data such as
 malformed rows, invalid dates and counts, invalid
 statuses and priorities, future timestamps, and
 duplicate ticket ids, plus per-agent and per-group
@@ -144,6 +145,7 @@ Warnings, patterns worth investigating:
 | `resolution-time-mismatch` | warning | Stated resolution time disagrees with created to resolved. |
 | `invalid-duration` | warning | Resolution time is not a readable duration. |
 | `no-group` | warning | Open or pending ticket with no group. |
+| `personal-requester-domain` | warning | Requester email is at a personal mailbox provider (gmail.com, yahoo.com, hotmail.com, outlook.com, icloud.com, aol.com, protonmail.com, proton.me). |
 
 The report also carries a health score (100 minus
 100 per error and 20 per warning, divided by the
@@ -602,6 +604,16 @@ and `--strict` forces the warning gate.
   attributed to tickets by source line, so two rows
   sharing one ticket id are scored separately in the
   per-ticket table.
+* `personal-requester-domain` compares the
+  normalized (lowercased) requester domain against
+  gmail.com, yahoo.com, hotmail.com, outlook.com,
+  icloud.com, aol.com, protonmail.com, and
+  proton.me, so `MAYA@GMAIL.COM` fires too. A ticket
+  filed from a personal address is usually a test
+  row or a mistyped work email, and replies to it
+  may never reach the requester at work. Tickets
+  with no requester email do not fire, because they
+  already carry the `no-requester-email` error.
 * The health score divides by the ticket count, so
   one error in a 5-ticket export costs 20 points and
   one error in a 500-ticket export costs almost
@@ -609,7 +621,7 @@ and `--strict` forces the warning gate.
 
 ## Tests
 
-113 unit tests, standard library only:
+118 unit tests, standard library only:
 
 ```bash
 python3 -m unittest discover -s tests

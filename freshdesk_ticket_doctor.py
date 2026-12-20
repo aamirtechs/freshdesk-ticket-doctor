@@ -19,7 +19,8 @@ a closed ticket with no resolved time, reopened
 tickets, duplicate tickets (same requester and
 normalized subject within N days), tickets whose
 subject is empty or a bare placeholder, tickets
-with no requester email, and bad data such as
+with no requester email or a personal mailbox
+requester email, and bad data such as
 malformed rows, invalid dates and counts, invalid
 statuses and priorities, future timestamps, and
 duplicate ticket ids, plus per-agent and per-group
@@ -92,6 +93,10 @@ PRIORITY_CODES = {"1": "low", "2": "medium",
 PLACEHOLDER_SUBJECTS = ("", "nosubject", "none", "na",
                         "untitled", "notitle", "test",
                         "testing")
+
+PERSONAL_EMAIL_DOMAINS = (
+    "gmail.com", "yahoo.com", "hotmail.com", "outlook.com",
+    "icloud.com", "aol.com", "protonmail.com", "proton.me")
 
 TIMESTAMP_FORMATS = (
     "%Y-%m-%dT%H:%M:%S",
@@ -376,6 +381,25 @@ def email_is_valid(email):
     if not local or not domain:
         return False
     return "." in domain
+
+
+def email_domain(email):
+    """Return the normalized domain of an email, or "".
+
+    The domain is lowercased and stripped, so
+    "MAYA@GMAIL.COM" reads as "gmail.com".
+    """
+    if email is None:
+        return ""
+    cleaned = email.strip().lower()
+    if "@" not in cleaned:
+        return ""
+    return cleaned.rsplit("@", 1)[-1].strip().rstrip(".")
+
+
+def is_personal_email(email):
+    """Return True when an email is at a personal mailbox provider."""
+    return email_domain(email) in PERSONAL_EMAIL_DOMAINS
 
 
 def normalize_header(name):
@@ -896,6 +920,17 @@ def audit(tickets, as_of, opts=None):
                     "requester email %r has no usable "
                     "domain, so it cannot receive a reply"
                     % ticket["requester_email"])
+            elif is_personal_email(ticket["requester_email"]):
+                add(ticket, "personal-requester-domain",
+                    "warning",
+                    "requester email %r is at a personal "
+                    "mailbox domain (%s), so it may be a "
+                    "test row or a mistyped work email "
+                    "and replies may never reach the "
+                    "requester at work"
+                    % (ticket["requester_email"],
+                       email_domain(
+                           ticket["requester_email"])))
 
         if ticket["has_subject_column"] \
                 and is_placeholder_subject(ticket["subject"]):
