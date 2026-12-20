@@ -532,6 +532,7 @@ cat tickets.csv | python3 freshdesk_ticket_doctor.py -
 | `--max-examples` | 5 | Findings shown per code in the text report. |
 | `--out` | none | Write the report to a file. |
 | `--table-out` | none | Write the per-ticket health table (ticket, subject, status, priority, agent, errors, warnings, score, risk) to a CSV file, riskiest first. The text report is unchanged. |
+| `--worst-out` | none | Write the ids of tickets with a risk score of 10 or more, one per line, to a file. |
 | `--version` | none | Print the version and exit. |
 
 Exit codes: 0 when nothing at or above the
@@ -628,7 +629,7 @@ and `--strict` forces the warning gate.
 
 ## Tests
 
-118 unit tests, standard library only:
+130 unit tests, standard library only:
 
 ```bash
 python3 -m unittest discover -s tests
