@@ -526,6 +526,7 @@ cat tickets.csv | python3 freshdesk_ticket_doctor.py -
 | `--verbose` | off | Show every finding, not just examples. |
 | `--max-examples` | 5 | Findings shown per code in the text report. |
 | `--out` | none | Write the report to a file. |
+| `--worst-out` | none | Write the ids of tickets with a risk score of 10 or more, one per line, to a file. |
 | `--version` | none | Print the version and exit. |
 
 Exit codes: 0 when nothing at or above the

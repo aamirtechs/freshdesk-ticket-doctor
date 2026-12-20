@@ -1041,6 +1041,38 @@ def summarize(tickets, findings):
     }
 
 
+def worst_ticket_ids(summary):
+    """Return ids of tickets with a risk score of 10 or more.
+
+    One entry per id, in id order: numeric ids sort by
+    value, row-number placeholders ("row 23") sort after
+    them by row number, and anything else sorts last as
+    text. A ticket id shared by two export rows appears
+    once. Tickets scoring below 10 are warnings only or
+    clean, so they contribute no ids.
+    """
+    seen = set()
+    ids = []
+    for entry in summary["per_ticket"]:
+        if entry["score"] < 10:
+            continue
+        ticket = entry["ticket"]
+        if ticket in seen:
+            continue
+        seen.add(ticket)
+        ids.append(ticket)
+
+    def order(ticket):
+        if ticket.isdigit():
+            return (0, int(ticket), "")
+        match = re.fullmatch(r"row (\d+)", ticket)
+        if match:
+            return (1, int(match.group(1)), "")
+        return (2, 0, ticket)
+
+    return sorted(ids, key=order)
+
+
 def render_text(summary, findings, opts, as_of):
     """Render the text report."""
     lines = []
@@ -1233,6 +1265,10 @@ def build_parser():
         "(default: 5)")
     parser.add_argument("--out", default=None,
                         help="write the report to a file")
+    parser.add_argument(
+        "--worst-out", default=None, metavar="FILE",
+        help="write the ids of the tickets with a risk "
+        "score of 10 or more, one per line, to FILE")
     parser.add_argument("--version", action="version",
                         version="freshdesk-ticket-doctor "
                         + VERSION)
@@ -1288,7 +1324,18 @@ def main(argv=None):
             print("error: cannot write %s: %s"
                   % (args.out, exc), file=sys.stderr)
             return 2
-    else:
+    if args.worst_out is not None:
+        ids = worst_ticket_ids(summary)
+        try:
+            with open(args.worst_out, "w",
+                      encoding="utf-8") as handle:
+                for ticket_id in ids:
+                    handle.write(ticket_id + "\n")
+        except OSError as exc:
+            print("error: cannot write %s: %s"
+                  % (args.worst_out, exc), file=sys.stderr)
+            return 2
+    if args.out is None:
         sys.stdout.write(report)
     fail_on = args.fail_on
     if args.strict:

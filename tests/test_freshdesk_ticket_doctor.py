@@ -785,6 +785,65 @@ class TestCli(unittest.TestCase):
                 self.assertIn("Health score: 100/100",
                               handle.read())
 
+    def test_cli_worst_out_sample(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "worst.txt")
+            code, out, _ = self.run_cli(
+                [self.sample_path("sample.csv"),
+                 "--as-of", "2026-12-13",
+                 "--worst-out", target])
+            self.assertEqual(code, 1)
+            self.assertIn("Health score: 23/100", out)
+            with open(target, encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+            self.assertEqual(lines, [
+                "101", "102", "103", "104", "106", "108",
+                "109", "110", "111", "112", "113", "117",
+                "119", "123", "124", "125", "row 23"])
+            self.assertEqual(lines.count("101"), 1)
+
+    def test_cli_worst_out_clean_is_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "worst.txt")
+            code, _, _ = self.run_cli(
+                [self.sample_path("clean.csv"),
+                 "--as-of", "2026-12-13",
+                 "--worst-out", target])
+            self.assertEqual(code, 0)
+            with open(target, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "")
+
+    def test_cli_worst_out_warnings_only_is_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "worst.txt")
+            code, _, _ = self.run_cli(
+                [self.sample_path("warnings-only.csv"),
+                 "--as-of", "2026-12-13",
+                 "--worst-out", target])
+            self.assertEqual(code, 0)
+            with open(target, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "")
+
+    def test_cli_worst_out_unwritable_exits_2(self):
+        code, _, err = self.run_cli(
+            [self.sample_path("clean.csv"),
+             "--as-of", "2026-12-13",
+             "--worst-out", "/no/such/dir/worst.txt"])
+        self.assertEqual(code, 2)
+        self.assertIn("worst.txt", err)
+
+    def test_worst_ticket_ids_order(self):
+        summary = {"per_ticket": [
+            {"ticket": "125", "score": 20},
+            {"ticket": "104", "score": 10},
+            {"ticket": "row 23", "score": 10},
+            {"ticket": "row 7", "score": 30},
+            {"ticket": "105", "score": 9},
+            {"ticket": "104", "score": 20},
+        ]}
+        self.assertEqual(doctor.worst_ticket_ids(summary),
+                         ["104", "125", "row 7", "row 23"])
+
     def test_cli_missing_file_exits_2(self):
         code, _, err = self.run_cli(["/no/such/file.csv"])
         self.assertEqual(code, 2)
