@@ -1,5 +1,6 @@
 """Tests for freshdesk_ticket_doctor."""
 
+import csv
 import io
 import json
 import os
@@ -696,6 +697,30 @@ class TestSummaryAndRender(unittest.TestCase):
         self.assertEqual(doctor.risk_level(6), "MEDIUM")
         self.assertEqual(doctor.risk_level(5), "LOW")
 
+    def test_render_table_csv_sample(self):
+        _, _, summary = self.sample("sample.csv")
+        rows = list(csv.reader(io.StringIO(
+            doctor.render_table_csv(summary))))
+        self.assertEqual(rows[0], [
+            "ticket", "subject", "status", "priority", "agent",
+            "errors", "warnings", "score", "risk"])
+        self.assertEqual(len(rows), 30)
+        self.assertEqual(rows[1], [
+            "102", "Cannot log in after password reset", "open",
+            "medium", "(unassigned)", "2", "0", "20", "HIGH"])
+        self.assertEqual(rows[-1][0], "130")
+        self.assertEqual(rows[-1][7], "0")
+        scores = [int(row[7]) for row in rows[1:]]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+
+    def test_render_table_csv_clean(self):
+        _, _, summary = self.sample("clean.csv")
+        rows = list(csv.reader(io.StringIO(
+            doctor.render_table_csv(summary))))
+        self.assertEqual(len(rows), 6)
+        self.assertEqual(rows[1][0], "201")
+        self.assertEqual(rows[-1][0], "205")
+
 
 class TestCli(unittest.TestCase):
     def run_cli(self, argv):
@@ -766,6 +791,48 @@ class TestCli(unittest.TestCase):
             with open(target, encoding="utf-8") as handle:
                 self.assertIn("Health score: 100/100",
                               handle.read())
+
+    def test_cli_table_out_sample(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "table.csv")
+            code, out, _ = self.run_cli(
+                [self.sample_path("sample.csv"),
+                 "--as-of", "2026-12-13", "--table-out", target])
+            self.assertEqual(code, 1)
+            self.assertIn("Health score: 23/100", out)
+            with open(target, newline="", encoding="utf-8") as handle:
+                rows = list(csv.reader(handle))
+            self.assertEqual(len(rows), 30)
+            self.assertEqual(rows[0], [
+                "ticket", "subject", "status", "priority", "agent",
+                "errors", "warnings", "score", "risk"])
+            self.assertEqual(rows[1], [
+                "102", "Cannot log in after password reset", "open",
+                "medium", "(unassigned)", "2", "0", "20", "HIGH"])
+            self.assertEqual(rows[-1][0], "130")
+
+    def test_cli_table_out_clean(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "table.csv")
+            code, out, _ = self.run_cli(
+                [self.sample_path("clean.csv"),
+                 "--as-of", "2026-12-13", "--table-out", target])
+            self.assertEqual(code, 0)
+            self.assertIn("Health score: 100/100", out)
+            with open(target, newline="", encoding="utf-8") as handle:
+                rows = list(csv.reader(handle))
+            self.assertEqual(len(rows), 6)
+            self.assertEqual(rows[1][0], "201")
+            self.assertEqual(rows[-1][0], "205")
+
+    def test_cli_table_out_unwritable_exits_2(self):
+        code, _, err = self.run_cli(
+            [self.sample_path("clean.csv"),
+             "--as-of", "2026-12-13",
+             "--table-out", "/no/such/dir/table.csv"])
+        self.assertEqual(code, 2)
+        self.assertIn("error:", err)
+        self.assertIn("/no/such/dir/table.csv", err)
 
     def test_cli_missing_file_exits_2(self):
         code, _, err = self.run_cli(["/no/such/file.csv"])
