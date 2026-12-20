@@ -505,6 +505,9 @@ python3 freshdesk_ticket_doctor.py tickets.csv --first-response-hours 1 --stale-
 # Every finding, not just examples, written to a file
 python3 freshdesk_ticket_doctor.py tickets.csv --verbose --out report.txt
 
+# Per-ticket health table as CSV for a spreadsheet triage review
+python3 freshdesk_ticket_doctor.py tickets.csv --table-out table.csv
+
 # Read from stdin
 cat tickets.csv | python3 freshdesk_ticket_doctor.py -
 ```
@@ -526,6 +529,7 @@ cat tickets.csv | python3 freshdesk_ticket_doctor.py -
 | `--verbose` | off | Show every finding, not just examples. |
 | `--max-examples` | 5 | Findings shown per code in the text report. |
 | `--out` | none | Write the report to a file. |
+| `--table-out` | none | Write the per-ticket health table (ticket, subject, status, priority, agent, errors, warnings, score, risk) to a CSV file, riskiest first. The text report is unchanged. |
 | `--version` | none | Print the version and exit. |
 
 Exit codes: 0 when nothing at or above the
@@ -612,7 +616,7 @@ and `--strict` forces the warning gate.
 
 ## Tests
 
-113 unit tests, standard library only:
+118 unit tests, standard library only:
 
 ```bash
 python3 -m unittest discover -s tests
