@@ -471,6 +471,36 @@ class TestChecks(unittest.TestCase):
         self.assertEqual(codes(findings),
                          ["invalid-requester-email"])
 
+    def test_personal_requester_domain(self):
+        _, findings = audit_rows([make_row(email="maya@gmail.com")])
+        self.assertEqual(codes(findings),
+                         ["personal-requester-domain"])
+        self.assertEqual(findings[0].severity, "warning")
+
+    def test_personal_requester_domain_case_insensitive(self):
+        _, findings = audit_rows([make_row(email="MAYA@GMAIL.COM")])
+        self.assertEqual(codes(findings),
+                         ["personal-requester-domain"])
+
+    def test_personal_requester_domain_all_providers(self):
+        for domain in ("gmail.com", "yahoo.com", "hotmail.com",
+                       "outlook.com", "icloud.com", "aol.com",
+                       "protonmail.com", "proton.me"):
+            _, findings = audit_rows(
+                [make_row(email="maya@%s" % domain)])
+            self.assertEqual(codes(findings),
+                             ["personal-requester-domain"], domain)
+
+    def test_work_requester_domain_passes(self):
+        _, findings = audit_rows([make_row(email="maya@acme.com")])
+        self.assertEqual(findings, [])
+
+    def test_no_requester_email_no_personal_warning(self):
+        _, findings = audit_rows([make_row(email="")])
+        self.assertEqual(codes(findings), ["no-requester-email"])
+        self.assertNotIn("personal-requester-domain",
+                         codes(findings))
+
     def test_empty_subject(self):
         _, findings = audit_rows([make_row(subject="")])
         self.assertEqual(codes(findings), ["empty-subject"])
