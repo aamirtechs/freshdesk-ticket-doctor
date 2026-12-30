@@ -1163,6 +1163,32 @@ def render_json(summary, findings, as_of):
     return json.dumps(report, indent=2) + "\n"
 
 
+TABLE_FIELDS = ("ticket", "subject", "status", "priority",
+                "agent", "errors", "warnings", "score", "risk")
+
+
+def render_table_csv(summary):
+    """Render the per-ticket health table as CSV text.
+
+    One row per ticket in the same riskiest first order
+    as the text report, so the table can go straight
+    into a spreadsheet. Unlike the text report, subject
+    and agent values are written in full.
+    """
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(TABLE_FIELDS)
+    for entry in summary["per_ticket"]:
+        writer.writerow([entry[field] for field in TABLE_FIELDS])
+    return output.getvalue()
+
+
+def write_table_csv(summary, path):
+    """Write the per-ticket health table to a CSV file."""
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        handle.write(render_table_csv(summary))
+
+
 def parse_as_of(text):
     """Parse an --as-of date into an aware datetime, or None."""
     if text is None:
@@ -1233,6 +1259,9 @@ def build_parser():
         "(default: 5)")
     parser.add_argument("--out", default=None,
                         help="write the report to a file")
+    parser.add_argument("--table-out", default=None,
+                        help="write the per-ticket health "
+                        "table to a CSV file")
     parser.add_argument("--version", action="version",
                         version="freshdesk-ticket-doctor "
                         + VERSION)
@@ -1276,6 +1305,13 @@ def main(argv=None):
         return 2
     findings.extend(audit(tickets, as_of, opts))
     summary = summarize(tickets, findings)
+    if args.table_out is not None:
+        try:
+            write_table_csv(summary, args.table_out)
+        except OSError as exc:
+            print("error: cannot write %s: %s"
+                  % (args.table_out, exc), file=sys.stderr)
+            return 2
     if args.json:
         report = render_json(summary, findings, as_of)
     else:
